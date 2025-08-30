@@ -1,0 +1,47 @@
+name: CI - Build and Push Docker Image
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+      - dev
+      - staging
+
+jobs:
+  build_and_push_image:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: us-east-1 # 根據您的 ECR 區域修改
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-assume-role # 假設您已設定一個 IAM 角色讓 GitHub Actions 擔任
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and Tag Docker image
+        id: build-image
+        env:
+          ECR_REPOSITORY: your-ecr-repository-name # 替換為您的 ECR 儲存庫名稱
+        run: |
+          IMAGE_TAG=${GITHUB_SHA::7}
+          REPOSITORY_URL=${{ steps.login-ecr.outputs.registry }}/${ECR_REPOSITORY}
+          docker build -t ${REPOSITORY_URL}:${IMAGE_TAG} .
+          docker tag ${REPOSITORY_URL}:${IMAGE_TAG} ${REPOSITORY_URL}:latest
+
+      - name: Push Docker image to ECR
+        env:
+          ECR_REPOSITORY: your-ecr-repository-name
+        run: |
+          REPOSITORY_URL=${{ steps.login-ecr.outputs.registry }}/${ECR_REPOSITORY}
+          docker push ${REPOSITORY_URL}:${GITHUB_SHA::7}
+          docker push ${REPOSITORY_URL}:latest

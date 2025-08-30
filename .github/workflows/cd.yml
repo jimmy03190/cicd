@@ -1,0 +1,33 @@
+name: CD - Terraform Deploy to AWS ECS
+
+on:
+  push:
+    branches:
+      - dev
+      - staging
+      - main
+
+env:
+  TF_VAR_image_tag: ${{ github.sha }}
+
+jobs:
+  terraform_deploy_dev:
+    if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/terraform-apply.yml
+    with:
+      aws_account_id: ${{ secrets.AWS_ACCOUNT_ID_DEV }}
+      environment: dev
+
+  terraform_deploy_staging:
+    if: github.ref == 'refs/heads/staging'
+    uses: ./.github/workflows/terraform-apply.yml
+    with:
+      aws_account_id: ${{ secrets.AWS_ACCOUNT_ID_STAGING }}
+      environment: staging
+
+  terraform_deploy_production:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/terraform-apply.yml
+    with:
+      aws_account_id: ${{ secrets.AWS_ACCOUNT_ID_PROD }}
+      environment: prod

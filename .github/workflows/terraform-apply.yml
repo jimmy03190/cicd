@@ -1,0 +1,59 @@
+name: Terraform Apply
+
+on:
+  workflow_call:
+    inputs:
+      aws_account_id:
+        required: true
+        type: string
+      environment:
+        required: true
+        type: string
+    secrets:
+      AWS_ACCOUNT_ID_DEV:
+        required: true
+      AWS_ACCOUNT_ID_STAGING:
+        required: true
+      AWS_ACCOUNT_ID_PROD:
+        required: true
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: us-east-1 # 根據您的 Terraform 部署區域修改
+          role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/github-actions-assume-role # 使用傳入的帳號 ID 擔任角色
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        id: init
+        run: terraform init -backend-config="key=ecs/${{ inputs.environment }}.tfstate" -reconfigure
+        working-directory: ./terraform/environments/${{ inputs.environment }} # 假設您的 Terraform 檔案結構
+
+      - name: Terraform Plan
+        id: plan
+        run: terraform plan -input=false -var="image_tag=${{ env.TF_VAR_image_tag }}"
+        working-directory: ./terraform/environments/${{ inputs.environment }}
+
+      - name: Terraform Apply
+        id: apply
+        if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/staging' # 自動部署 dev 和 staging
+        run: terraform apply -auto-approve -input=false -var="image_tag=${{ env.TF_VAR_image_tag }}"
+        working-directory: ./terraform/environments/${{ inputs.environment }}
+
+      - name: Terraform Apply for Production
+        id: apply-prod
+        if: github.ref == 'refs/heads/main' # 在 Production 環境需要人工審核
+        run: echo "Production deployment requires manual approval. Please review the plan above and run 'terraform apply'."
